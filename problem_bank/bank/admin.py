@@ -23,7 +23,9 @@ from .models import (
 )
 
 
-admin.site.site_header = "Stellar Practice administration"
+admin.site.site_header = "Stellar Education Labs administration"
+admin.site.site_title = "Stellar Education Labs administration"
+admin.site.index_title = "Problem bank administration"
 
 admin.site.register(
     [

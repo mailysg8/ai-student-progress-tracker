@@ -42,6 +42,10 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Desmos's browser API requires its application key in the downloaded script
+# URL. Keep the key out of source control so it can be rotated per deployment.
+DESMOS_API_KEY = os.environ.get("DESMOS_API_KEY", "").strip()
+
 
 # Application definition
 

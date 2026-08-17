@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -32,6 +32,7 @@ from .models import (
     ProblemSetItem,
     RubricCriterion,
     RubricRevision,
+    Stimulus,
     UserProfile,
 )
 from .services import (
@@ -89,6 +90,8 @@ class DomainFixtureMixin:
         answer_spec: dict | None = None,
         primary_kc: KnowledgeComponent | None = None,
         criteria: list[dict] | None = None,
+        stimulus: Stimulus | None = None,
+        calculator_allowed: bool = True,
         publish: bool = True,
     ) -> ItemRevision:
         item = Item.objects.create(
@@ -116,6 +119,8 @@ class DomainFixtureMixin:
             item_type=item_type,
             stem="Use the supplied values to justify your answer.",
             answer_spec=answer_spec,
+            stimulus=stimulus,
+            calculator_allowed=calculator_allowed,
         )
 
         primary_kc = primary_kc or self.fine_kc
@@ -626,3 +631,173 @@ class ViewFlowTests(DomainFixtureMixin, TestCase):
         self.client.force_login(self.student)
         self.assertEqual(self.client.get(reverse("bank:teacher_queue")).status_code, 404)
         self.assertEqual(self.client.get(reverse("bank:student_home")).status_code, 200)
+
+    @override_settings(DESMOS_API_KEY="test-browser-key")
+    def test_calculator_question_exposes_safe_list_guidance_and_embed_config(self):
+        stimulus = Stimulus.objects.create(
+            title="Simple dataset",
+            data={
+                "series": [
+                    {
+                        "name": "Observed values",
+                        "values": [1, 2, 3, 5, 5, 6, 8, 12, 20],
+                    }
+                ]
+            },
+            alt_text="Nine observed values.",
+        )
+        revision = self.make_revision("VIEW-DESMOS-001", stimulus=stimulus)
+        problem_set, set_item = self.assign_revision(revision)
+        url = reverse(
+            "bank:question",
+            kwargs={"set_id": problem_set.id, "position": set_item.position},
+        )
+
+        self.client.force_login(self.student)
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="desmos-calculator"', count=1)
+        self.assertContains(response, "Open Desmos calculator")
+        self.assertContains(response, "L=[1,2,3,5,5,6,8,12,20]")
+        self.assertContains(response, "median(L)")
+        self.assertNotContains(response, "L.median")
+        self.assertContains(response, "bank/desmos.js")
+        self.assertEqual(
+            response.context["desmos_series"],
+            [
+                {
+                    "name": "Observed values",
+                    "variable": "L",
+                    "expression": "L=[1,2,3,5,5,6,8,12,20]",
+                }
+            ],
+        )
+        config = response.context["desmos_config"]
+        self.assertEqual(
+            config["apiUrl"],
+            "https://www.desmos.com/api/v1.12/calculator.js?apiKey=test-browser-key",
+        )
+        self.assertTrue(config["hasData"])
+        self.assertEqual(config["expressions"][0]["latex"], "L=[1,2,3,5,5,6,8,12,20]")
+
+    @override_settings(DESMOS_API_KEY="test-browser-key")
+    def test_multiple_datasets_receive_unique_desmos_list_names(self):
+        stimulus = Stimulus.objects.create(
+            title="Two routes",
+            data={
+                "series": [
+                    {"name": "Green", "values": [12, 14, 16]},
+                    {"name": "Blue", "values": [10, 15, 20]},
+                ]
+            },
+        )
+        revision = self.make_revision("VIEW-DESMOS-002", stimulus=stimulus)
+        problem_set, set_item = self.assign_revision(revision)
+
+        self.client.force_login(self.student)
+        response = self.client.get(
+            reverse(
+                "bank:question",
+                kwargs={"set_id": problem_set.id, "position": set_item.position},
+            )
+        )
+
+        self.assertEqual(
+            [row["expression"] for row in response.context["desmos_series"]],
+            ["L_1=[12,14,16]", "L_2=[10,15,20]"],
+        )
+        self.assertContains(response, "median(L_1)")
+
+    @override_settings(DESMOS_API_KEY="test-browser-key")
+    def test_item_that_disallows_calculators_loads_no_desmos_assets_or_data(self):
+        stimulus = Stimulus.objects.create(
+            title="Assessment data",
+            data={"series": [{"name": "Private", "values": [2, 4, 8]}]},
+        )
+        revision = self.make_revision(
+            "VIEW-DESMOS-003",
+            stimulus=stimulus,
+            calculator_allowed=False,
+        )
+        problem_set, set_item = self.assign_revision(revision)
+
+        self.client.force_login(self.student)
+        response = self.client.get(
+            reverse(
+                "bank:question",
+                kwargs={"set_id": problem_set.id, "position": set_item.position},
+            )
+        )
+
+        self.assertNotContains(response, "Open Desmos calculator")
+        self.assertNotContains(response, "bank/desmos.js")
+        self.assertNotContains(response, "L=[2,4,8]")
+        self.assertNotIn("desmos_config", response.context)
+
+    @override_settings(DESMOS_API_KEY="")
+    def test_missing_api_key_keeps_guidance_and_uses_standalone_fallback(self):
+        stimulus = Stimulus.objects.create(
+            title="Fallback data",
+            data={"series": [{"name": "Values", "values": [1, 3, 9]}]},
+        )
+        revision = self.make_revision("VIEW-DESMOS-004", stimulus=stimulus)
+        problem_set, set_item = self.assign_revision(revision)
+
+        self.client.force_login(self.student)
+        response = self.client.get(
+            reverse(
+                "bank:question",
+                kwargs={"set_id": problem_set.id, "position": set_item.position},
+            )
+        )
+
+        self.assertContains(response, "L=[1,3,9]")
+        self.assertContains(response, "embedded calculator is not configured")
+        self.assertContains(response, "https://www.desmos.com/calculator")
+        self.assertNotContains(response, 'id="desmos-calculator"')
+        self.assertNotIn("desmos_config", response.context)
+
+    @override_settings(DESMOS_API_KEY="test-browser-key")
+    def test_dataset_labels_are_escaped_and_cannot_inject_script(self):
+        stimulus = Stimulus.objects.create(
+            title="Escaping test",
+            data={
+                "series": [
+                    {
+                        "name": '</script><script id="injected">alert(1)</script>',
+                        "values": [1, 2, 3],
+                    }
+                ]
+            },
+        )
+        revision = self.make_revision("VIEW-DESMOS-005", stimulus=stimulus)
+        problem_set, set_item = self.assign_revision(revision)
+
+        self.client.force_login(self.student)
+        response = self.client.get(
+            reverse(
+                "bank:question",
+                kwargs={"set_id": problem_set.id, "position": set_item.position},
+            )
+        )
+
+        self.assertNotContains(response, '<script id="injected">')
+        self.assertContains(response, "&lt;/script&gt;&lt;script")
+
+    def test_stellar_education_labs_brand_is_consistent(self):
+        login_response = self.client.get(reverse("login"))
+        self.assertContains(login_response, "Stellar Education Labs")
+        self.assertNotContains(login_response, "Stellar Practice")
+
+        revision = self.make_revision("VIEW-BRAND-001")
+        problem_set, set_item = self.assign_revision(revision)
+        self.client.force_login(self.student)
+        question_response = self.client.get(
+            reverse(
+                "bank:question",
+                kwargs={"set_id": problem_set.id, "position": set_item.position},
+            )
+        )
+        self.assertContains(question_response, "Stellar Education Labs")
+        self.assertNotContains(question_response, "Stellar Practice")

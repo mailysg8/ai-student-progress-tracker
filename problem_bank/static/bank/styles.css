@@ -1041,6 +1041,210 @@ details summary {
   letter-spacing: -0.015em;
 }
 
+.desmos-tool {
+  margin-bottom: 2rem;
+}
+
+.desmos-disclosure {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.desmos-disclosure > summary {
+  display: flex;
+  min-height: 4.4rem;
+  align-items: center;
+  padding: 1rem 1.2rem;
+  background: var(--surface-tint);
+  color: var(--navy-950);
+  list-style-position: inside;
+}
+
+.desmos-disclosure > summary:hover {
+  background: var(--teal-100);
+}
+
+.desmos-disclosure > summary span {
+  display: inline-grid;
+  margin-left: 0.35rem;
+}
+
+.desmos-disclosure > summary strong {
+  font-size: 1.05rem;
+}
+
+.desmos-disclosure > summary small {
+  color: var(--navy-700);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.desmos-content {
+  padding: clamp(1.1rem, 3vw, 1.6rem);
+  border-top: 1px solid var(--line);
+}
+
+.desmos-content > p:first-child {
+  max-width: 48rem;
+  margin-bottom: 0.25rem;
+  color: var(--navy-700);
+}
+
+.desmos-third-party-note {
+  margin-bottom: 0.8rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.desmos-guide {
+  padding: 1rem 0;
+}
+
+.desmos-guide + .desmos-guide {
+  border-top: 1px solid var(--line);
+}
+
+.desmos-guide h3 {
+  margin-bottom: 0.3rem;
+}
+
+.desmos-guide p:not(.eyebrow) {
+  margin-bottom: 0.8rem;
+  color: var(--navy-700);
+  font-size: 0.9rem;
+}
+
+.desmos-command-list,
+.desmos-function-grid {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.desmos-command-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.desmos-command-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  gap: 1rem;
+  background: var(--surface-soft);
+}
+
+.desmos-command-list li > span {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.desmos-command-list strong {
+  color: var(--navy-700);
+  font-size: 0.78rem;
+}
+
+.desmos-command-list code {
+  overflow-wrap: anywhere;
+}
+
+.desmos-function-grid {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.desmos-function-grid li {
+  display: grid;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: var(--surface-soft);
+}
+
+.desmos-function-grid code {
+  overflow-wrap: anywhere;
+  color: var(--navy-950);
+  font-weight: 750;
+}
+
+.desmos-function-grid span {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.copy-link {
+  padding: 0;
+  border: 0;
+  grid-row: 1 / 3;
+  grid-column: 2;
+  background: transparent;
+  color: var(--teal-800);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.desmos-note {
+  margin: 0.8rem 0 0 !important;
+}
+
+.desmos-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0.4rem 0 0.75rem;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.desmos-status {
+  min-height: 1.5rem;
+  margin-bottom: 0.45rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.desmos-calculator {
+  width: 100%;
+  height: clamp(25rem, 58vw, 31rem);
+  min-height: 25rem;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.desmos-calculator--unavailable {
+  display: grid;
+  padding: 2rem;
+  place-items: center;
+  color: var(--navy-700);
+  text-align: center;
+}
+
+.desmos-unavailable {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.desmos-unavailable p {
+  margin-bottom: 0.75rem;
+}
+
 .answer-form {
   padding-bottom: 2.25rem;
 }
@@ -1828,6 +2032,28 @@ tbody tr:hover {
     padding-inline: 1.15rem;
   }
 
+  .desmos-content {
+    padding-inline: 0.85rem;
+  }
+
+  .desmos-command-list li {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .desmos-command-list .button {
+    align-self: start;
+  }
+
+  .desmos-function-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .desmos-calculator {
+    height: 26rem;
+    min-height: 26rem;
+  }
+
   .review-item {
     align-items: start;
     grid-template-columns: auto 1fr;
@@ -1883,6 +2109,7 @@ tbody tr:hover {
   .button,
   .breadcrumb,
   .question-aside,
+  .desmos-tool,
   .teacher-grade-aside {
     display: none !important;
   }

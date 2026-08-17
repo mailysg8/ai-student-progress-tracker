@@ -4,18 +4,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Stellar Practice, an evidence-informed statistics practice tool.">
-  <title>{% block title %}Stellar Practice{% endblock %}</title>
+  <meta name="description" content="Stellar Education Labs, an evidence-informed statistics practice tool.">
+  <title>{% block title %}Stellar Education Labs{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'bank/styles.css' %}">
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="{% if user.is_authenticated %}{% url 'bank:home' %}{% else %}{% url 'login' %}{% endif %}" aria-label="Stellar Practice home">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'bank:home' %}{% else %}{% url 'login' %}{% endif %}" aria-label="Stellar Education Labs home">
         <span class="brand-mark" aria-hidden="true">✦</span>
-        <span>Stellar Practice</span>
+        <span>Stellar Education Labs</span>
       </a>
 
       {% if user.is_authenticated %}
@@ -55,5 +56,6 @@
   <footer class="site-footer">
     <p>Evidence helps guide the next practice choice. It is not a permanent label.</p>
   </footer>
+  {% block extra_scripts %}{% endblock %}
 </body>
 </html>

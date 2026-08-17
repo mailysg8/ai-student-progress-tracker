@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .desmos import build_desmos_context
 from .forms import AnswerForm, TeacherGradeForm
 from .models import (
     Attempt,
@@ -183,6 +184,7 @@ def question(request, set_id: int, position: int):
         "active_nav": "practice",
     }
     context.update(_stimulus_context(revision))
+    context.update(build_desmos_context(revision))
     return render(request, "bank/question.html", context)
 
 

@@ -1,4 +1,4 @@
-# Stellar Practice problem-bank prototype
+# Stellar Education Labs problem-bank prototype
 
 This directory contains a functional, deliberately small problem-bank vertical
 slice for AP Statistics Unit 1. It is separate from the existing Shiny/BKT
@@ -35,6 +35,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_demo
+export DESMOS_API_KEY="your-personalized-desmos-api-key"
 python manage.py runserver
 ```
 
@@ -47,6 +48,20 @@ Open <http://127.0.0.1:8000/> and use one of the seeded accounts:
 | Teacher | `demo_teacher` | `demo-pass` |
 
 These credentials are development fixtures only. Do not deploy them.
+
+Questions marked as calculator-allowed include a responsive Desmos graphing
+calculator. The supplied dataset is preloaded as `L` (or `L_1`, `L_2`, and so
+on for multiple series), and the page shows copyable examples for documented
+Desmos statistics and graphing functions. The calculator loads only when the
+student opens its disclosure. `DESMOS_API_KEY` is required for the embedded
+calculator and should be configured in the shell or deployment environment,
+not committed to the repository. If it is absent or Desmos cannot load, the
+question remains usable and links to the standalone calculator.
+
+The Desmos API key is visible to the browser by design. Before production,
+verify the approved deployment domains and commercial-use plan with Desmos.
+See the [Desmos API v1.12 documentation](https://www.desmos.com/api/v1.12/docs/index.html)
+and [API terms](https://www.desmos.com/api-terms).
 
 For a non-development environment set `PROBLEM_BANK_DEBUG=0`, a long random
 `PROBLEM_BANK_SECRET_KEY`, and the comma-separated `PROBLEM_BANK_ALLOWED_HOSTS`.
