@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Question bank · Stellar Practice{% endblock %}
+
+{% block content %}
+<div class="page-heading page-heading--split">
+  <div>
+    <p class="eyebrow">Teacher workspace</p>
+    <h1>Question bank</h1>
+    <p class="lede">Published questions, rubric coverage, and versioned instructional tags.</p>
+  </div>
+  <a class="button button--secondary" href="{% url 'bank:teacher_queue' %}">Open review queue</a>
+</div>
+
+<section class="pipeline-strip" aria-labelledby="pipeline-heading">
+  <div>
+    <p class="eyebrow">Intake pipeline</p>
+    <h2 id="pipeline-heading">From source to publishable question</h2>
+  </div>
+  <ol>
+    <li><span>1</span><strong>Parse</strong><small>Text and data</small></li>
+    <li><span>2</span><strong>Tag</strong><small>Fine-grained KCs</small></li>
+    <li><span>3</span><strong>Rubric</strong><small>Observable criteria</small></li>
+    <li><span>4</span><strong>Review</strong><small>Human quality check</small></li>
+    <li><span>5</span><strong>Publish</strong><small>Immutable revision</small></li>
+  </ol>
+</section>
+
+<section class="section-block" aria-labelledby="inventory-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Inventory</p>
+      <h2 id="inventory-heading">Question revisions</h2>
+    </div>
+    <span class="count-chip">{{ revisions|length }} revision{{ revisions|length|pluralize }}</span>
+  </div>
+
+  {% if revisions %}
+    <div class="table-scroll" tabindex="0" aria-label="Question bank inventory table">
+      <table class="data-table bank-table">
+        <thead>
+          <tr>
+            <th scope="col">Question</th>
+            <th scope="col">Format</th>
+            <th scope="col">Primary concept</th>
+            <th scope="col">Rubric</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for revision in revisions %}
+            <tr>
+              <th scope="row">
+                <span>{{ revision.item.bank_code }} · {{ revision.item.title }}</span>
+                <small>Revision {{ revision.version }} · {{ revision.estimated_minutes }} min</small>
+              </th>
+              <td>{{ revision.get_item_type_display }}</td>
+              <td>
+                {% for alignment in revision.kc_alignments.all %}
+                  {% if alignment.role == 'PRIMARY' %}<span class="tag">{{ alignment.fine_kc.title }}</span>{% endif %}
+                {% empty %}
+                  <span class="muted">Untagged</span>
+                {% endfor %}
+              </td>
+              <td>
+                {% with item_rubric=revision.rubrics.first %}
+                  {% if item_rubric %}{{ item_rubric.criteria.count }} criteria{% else %}<span class="muted">Missing</span>{% endif %}
+                {% endwith %}
+              </td>
+              <td><span class="status-chip {% if revision.status == 'PUBLISHED' %}status-chip--done{% else %}status-chip--draft{% endif %}">{{ revision.get_status_display }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state empty-state--large">
+      <h2>No question revisions yet</h2>
+      <p>Run the demo seed command to load the Unit 1 prototype inventory.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

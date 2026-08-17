@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in · Stellar Practice{% endblock %}
+
+{% block content %}
+<div class="auth-layout">
+  <section class="auth-intro" aria-labelledby="login-heading">
+    <p class="eyebrow">AP Statistics practice</p>
+    <h1 id="login-heading">Make each question count.</h1>
+    <p class="lede">Practise one concept at a time, explain your reasoning, and use the evidence to choose what comes next.</p>
+    <ul class="feature-list">
+      <li>Focused question sets</li>
+      <li>Feedback on concepts, not just answers</li>
+      <li>Progress that shows how much evidence is available</li>
+    </ul>
+  </section>
+
+  <section class="card auth-card" aria-labelledby="form-heading">
+    <h2 id="form-heading">Sign in</h2>
+    {% if form.non_field_errors %}
+      <div class="form-errors" role="alert">
+        <p>We couldn’t sign you in. Check your username and password.</p>
+        {{ form.non_field_errors }}
+      </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {% for field in form %}
+        <div class="field-group">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="field-help" id="{{ field.id_for_label }}-help">{{ field.help_text }}</p>{% endif %}
+          {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <button class="button button--primary button--full" type="submit">Sign in</button>
+    </form>
+    <p class="privacy-note">Demo accounts are listed in the project setup guide.</p>
+  </section>
+</div>
+{% endblock %}

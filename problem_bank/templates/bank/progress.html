@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Progress · Stellar Practice{% endblock %}
+
+{% block content %}
+<div class="page-heading page-heading--split">
+  <div>
+    <p class="eyebrow">Your progress</p>
+    <h1>What the evidence shows so far</h1>
+    <p class="lede">Scores summarize reviewed work on a 0–1 scale. They are evidence indicators, not mastery probabilities.</p>
+  </div>
+  <a class="button button--secondary" href="{% url 'bank:home' %}">Back to practice</a>
+</div>
+
+<div class="notice notice--info">
+  <strong>How to read this page</strong>
+  <span>“Not enough evidence” means the score may change substantially as you answer more independent questions across more than one day.</span>
+</div>
+
+<section class="section-block" aria-labelledby="broad-progress-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Broad learning areas</p>
+      <h2 id="broad-progress-heading">Evidence scores</h2>
+    </div>
+  </div>
+  {% if snapshots %}
+    <div class="progress-list">
+      {% for snapshot in snapshots %}
+        <article class="progress-row">
+          <div class="progress-row-heading">
+            <div>
+              <h3>{{ snapshot.modeling_kc.title }}</h3>
+              <p>{{ snapshot.status_label }}</p>
+            </div>
+            {% if snapshot.score is not None %}
+              <strong><span class="sr-only">Evidence score </span>{{ snapshot.score|floatformat:2 }}</strong>
+            {% else %}
+              <strong class="score-unavailable">—<span class="sr-only"> No score yet</span></strong>
+            {% endif %}
+          </div>
+          {% if snapshot.score is not None %}
+            <progress value="{{ snapshot.score }}" max="1" aria-label="Evidence score {{ snapshot.score|floatformat:2 }} out of 1"></progress>
+          {% else %}
+            <div class="empty-meter" aria-hidden="true"></div>
+          {% endif %}
+          <div class="evidence-meta">
+            <span>{{ snapshot.evidence_count }} independent question{{ snapshot.evidence_count|pluralize }}</span>
+            <span>{{ snapshot.distinct_dates }} practice day{{ snapshot.distinct_dates|pluralize }}</span>
+            {% if snapshot.last_assessed %}<span>Last evidence {{ snapshot.last_assessed|date:"M j" }}</span>{% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No reviewed evidence yet</h3>
+      <p>Complete your first set to start building this picture.</p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="section-block" aria-labelledby="detail-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Concept detail</p>
+      <h2 id="detail-heading">Evidence by knowledge component</h2>
+    </div>
+  </div>
+  {% if fine_rows %}
+    <div class="table-scroll" tabindex="0" aria-label="Knowledge component evidence table">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Knowledge component</th>
+            <th scope="col">Evidence score</th>
+            <th scope="col">Independent questions</th>
+            <th scope="col">Last evidence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in fine_rows %}
+            <tr>
+              <th scope="row">
+                <span>{{ row.kc.title }}</span>
+                <small>{{ row.kc.code }}</small>
+              </th>
+              <td>{{ row.score|floatformat:2 }}</td>
+              <td>{{ row.evidence_count }}</td>
+              <td>{% if row.last_assessed %}{{ row.last_assessed|date:"M j, Y" }}{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="supporting-text">Concept-level detail will appear after a reviewed response is available.</p>
+  {% endif %}
+</section>
+{% endblock %}

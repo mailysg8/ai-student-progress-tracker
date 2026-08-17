@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Review queue · Stellar Practice{% endblock %}
+
+{% block content %}
+<div class="page-heading page-heading--split">
+  <div>
+    <p class="eyebrow">Teacher workspace</p>
+    <h1>Response review</h1>
+    <p class="lede">Finalize conceptual evidence from student explanations.</p>
+  </div>
+  <a class="button button--secondary" href="{% url 'bank:question_bank' %}">Open question bank</a>
+</div>
+
+<section class="queue-summary" aria-label="Review queue summary">
+  <div class="summary-stat">
+    <strong>{{ attempts|length }}</strong>
+    <span>awaiting review</span>
+  </div>
+  <p>Review the oldest response first. A response affects progress only after its rubric is finalized.</p>
+</section>
+
+<section class="section-block" aria-labelledby="queue-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Submitted responses</p>
+      <h2 id="queue-heading">Queue</h2>
+    </div>
+  </div>
+
+  {% if attempts %}
+    <ul class="review-list">
+      {% for attempt in attempts %}
+        <li class="card review-item">
+          <div class="review-avatar" aria-hidden="true">{{ attempt.student.bank_profile.display_name|default:attempt.student.username|first|upper }}</div>
+          <div class="review-main">
+            <div class="review-heading-row">
+              <h3>{{ attempt.student.bank_profile.display_name|default:attempt.student.get_full_name|default:attempt.student.username }}</h3>
+              <time datetime="{{ attempt.submitted_at|date:'c' }}">{{ attempt.submitted_at|timesince }} ago</time>
+            </div>
+            <p class="review-question"><strong>{{ attempt.item_revision.item.bank_code }}</strong> · {{ attempt.item_revision.item.title }}</p>
+            {% if attempt.response.text %}
+              <p class="response-preview">“{{ attempt.response.text|truncatewords:28 }}”</p>
+            {% elif attempt.response.value is not None %}
+              <p class="response-preview">Numeric response: {{ attempt.response.value }}</p>
+            {% else %}
+              <p class="response-preview">Selected response: {{ attempt.response.choice }}</p>
+            {% endif %}
+          </div>
+          <a class="button button--primary button--small" href="{% url 'bank:teacher_grade' attempt.pk %}">
+            Review<span class="sr-only"> {{ attempt.student.bank_profile.display_name|default:attempt.student.username }}’s response</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty-state empty-state--large">
+      <span class="empty-icon" aria-hidden="true">✓</span>
+      <h2>All caught up</h2>
+      <p>There are no submitted short responses awaiting teacher review.</p>
+      <a class="button button--secondary" href="{% url 'bank:question_bank' %}">Browse questions</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

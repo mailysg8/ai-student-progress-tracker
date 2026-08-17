@@ -20,6 +20,7 @@ This Student Progress Tracker is a dashboard for visualising student performance
 | Browse the experiment notebooks (BKT comparison, KC aggregation, edge cases) | [`notebooks/`](notebooks/) — see [`notebooks/README.md`](notebooks/README.md) for a one-line description of each |
 | Look at the dashboard source code | [`app.py`](app.py) (Teacher Portal), [`student_app.py`](student_app.py) (Student Portal), and the helpers in [`src/`](src/) |
 | See the data pipeline | [`src/pipeline/`](src/pipeline/) and the `make all` target in [`Makefile`](Makefile) |
+| Run the new problem-bank prototype | [`problem_bank/`](problem_bank/) — versioned questions, rubric grading, evidence events, and personalized practice |
 | Deploy or maintain the live dashboards | [`DEPLOYMENT.md`](DEPLOYMENT.md) |
 | Read the proposal report | [`proposal_report/`](proposal_report/) |
 
