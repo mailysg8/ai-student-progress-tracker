@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Delete {{ revision.item.bank_code }} draft · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:question_bank' %}">Question bank</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">{{ revision.item.bank_code }} r{{ revision.version }}</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Delete draft</span>
+</nav>
+
+<div class="destructive-layout">
+  <section class="card destructive-card" aria-labelledby="delete-heading">
+    <span class="destructive-icon" aria-hidden="true">!</span>
+    <p class="eyebrow">Permanent action</p>
+    <h1 id="delete-heading">Delete draft revision {{ revision.version }}?</h1>
+    <p class="lede"><strong>{{ revision.item.bank_code }} · {{ revision.item.title }}</strong></p>
+
+    {% if protected_reason %}
+      <div class="notice notice--warning" role="alert">
+        <strong>This draft cannot be deleted.</strong>
+        <span>{{ protected_reason }}</span>
+      </div>
+      <p>No content has been removed. Return to the revision to review its current state.</p>
+      <div class="page-actions">
+        <a class="button button--primary" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">Return to revision</a>
+      </div>
+    {% else %}
+      <div class="delete-consequences">
+        <h2>This will permanently remove</h2>
+        <ul>
+          <li>the draft question content and answer definition;</li>
+          <li>its draft concept tags and evidence weights; and</li>
+          <li>its draft rubric criteria.</li>
+        </ul>
+        <p>Published revisions and recorded student evidence are never deleted by this action. This draft cannot be recovered after deletion.</p>
+      </div>
+      <form method="post" class="delete-confirm-form">
+        {% csrf_token %}
+        <button class="button button--danger" type="submit">Permanently delete draft</button>
+        <a class="button button--quiet" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">Cancel and keep draft</a>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

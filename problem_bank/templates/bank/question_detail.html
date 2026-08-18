@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+
+{% block title %}{{ item.bank_code }} r{{ revision.version }} · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:question_bank' %}">Question bank</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ item.bank_code }} r{{ revision.version }}</span>
+</nav>
+
+<div class="page-heading page-heading--split question-detail-heading">
+  <div>
+    <p class="eyebrow">{{ item.bank_code }} · Revision {{ revision.version }}</p>
+    <h1>{{ item.title }}</h1>
+    <p class="lede">{{ revision.get_item_type_display }} · Difficulty {{ revision.difficulty }} of 5 · About {{ revision.estimated_minutes }} min</p>
+  </div>
+  <div class="detail-heading-actions">
+    <span class="status-chip {% if revision.status == 'PUBLISHED' %}status-chip--done{% elif revision.status == 'RETIRED' %}status-chip--retired{% else %}status-chip--draft{% endif %}">{{ revision.get_status_display }}</span>
+    {% if can_edit %}
+      <a class="button button--secondary" href="{% url 'bank:question_edit' item_id=item.id revision_id=revision.id %}">Edit draft</a>
+      <a class="button button--secondary" href="{% url 'bank:question_tags' item_id=item.id revision_id=revision.id %}">Edit concepts</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if revision.status == 'PUBLISHED' %}
+  <div class="notice notice--info" role="status">
+    <strong>This revision is published and immutable.</strong>
+    <span>Create a new revision to change the question, tags, or rubric without rewriting student history.</span>
+  </div>
+{% elif revision.status == 'RETIRED' %}
+  <div class="notice notice--warning" role="status">
+    <strong>This revision is retired.</strong>
+    <span>It remains attached to existing student work but is excluded from newly generated sets.</span>
+  </div>
+{% endif %}
+
+<div class="question-detail-layout">
+  <div class="question-detail-main">
+    <section class="card authoring-preview" aria-labelledby="student-preview-heading">
+      <div class="authoring-section-heading">
+        <div>
+          <p class="eyebrow">Teacher preview</p>
+          <h2 id="student-preview-heading">Student view</h2>
+        </div>
+        <span class="preview-label">Preview only · nothing is submitted</span>
+      </div>
+
+      {% if revision.stimulus %}
+        <section class="preview-stimulus" aria-labelledby="preview-stimulus-heading">
+          <h3 id="preview-stimulus-heading">{{ revision.stimulus.title }}</h3>
+          {% if revision.stimulus.body %}<p>{{ revision.stimulus.body|linebreaksbr }}</p>{% endif %}
+          {% for series in revision.stimulus.data.series %}
+            <p class="data-values"><strong>{{ series.name|default:"Data" }}:</strong> {{ series.values|join:", " }}</p>
+          {% endfor %}
+          {% if revision.stimulus.alt_text %}<p class="supporting-text"><strong>Alternative text:</strong> {{ revision.stimulus.alt_text }}</p>{% endif %}
+        </section>
+      {% endif %}
+
+      <div class="preview-prompt">
+        <p class="eyebrow">Question</p>
+        <h3>{{ revision.stem }}</h3>
+      </div>
+
+      <div class="preview-answer" aria-label="Disabled answer preview">
+        {% if revision.item_type == 'MCQ' %}
+          <fieldset class="choice-fieldset" disabled>
+            <legend>Choose one answer</legend>
+            <div>
+              {% for choice in revision.answer_spec.choices %}
+                <label for="preview-choice-{{ forloop.counter }}">
+                  <input id="preview-choice-{{ forloop.counter }}" type="radio" name="preview-choice" disabled>
+                  <span>{{ choice.text }}</span>
+                </label>
+              {% empty %}
+                <p class="muted">No answer choices have been added.</p>
+              {% endfor %}
+            </div>
+          </fieldset>
+        {% elif revision.item_type == 'NUMERIC' %}
+          <div class="field-group">
+            <label for="preview-numeric">{{ revision.answer_spec.label|default:"Your answer" }}</label>
+            <input id="preview-numeric" type="number" disabled>
+          </div>
+        {% else %}
+          <div class="field-group">
+            <label for="preview-short-response">Your response</label>
+            <textarea id="preview-short-response" rows="6" disabled></textarea>
+            <p class="field-help">Write enough to show how you reached your conclusion.</p>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card detail-section" aria-labelledby="answer-key-heading">
+      <div class="authoring-section-heading">
+        <div>
+          <p class="eyebrow">Teacher only</p>
+          <h2 id="answer-key-heading">Answer key</h2>
+        </div>
+      </div>
+      {% if revision.item_type == 'MCQ' %}
+        <ol class="answer-key-choices" type="A">
+          {% for choice in revision.answer_spec.choices %}
+            <li{% if choice.id == revision.answer_spec.correct %} class="answer-key-correct"{% endif %}>
+              <span>{{ choice.text }}</span>
+              {% if choice.id == revision.answer_spec.correct %}<strong>Correct answer</strong>{% endif %}
+            </li>
+          {% empty %}
+            <li class="muted">No choices recorded.</li>
+          {% endfor %}
+        </ol>
+      {% elif revision.item_type == 'NUMERIC' %}
+        <dl class="detail-definition-list detail-definition-list--compact">
+          <div><dt>Expected value</dt><dd>{{ revision.answer_spec.expected }}</dd></div>
+          <div><dt>Tolerance</dt><dd>{{ revision.answer_spec.tolerance|default:0 }}</dd></div>
+        </dl>
+      {% else %}
+        {% if revision.answer_spec.sample_response %}
+          <blockquote class="sample-response">{{ revision.answer_spec.sample_response|linebreaksbr }}</blockquote>
+        {% else %}
+          <p class="muted">No sample response has been recorded.</p>
+        {% endif %}
+      {% endif %}
+      {% if revision.answer_spec.explanation %}
+        <div class="answer-explanation">
+          <h3>Feedback explanation</h3>
+          <p>{{ revision.answer_spec.explanation }}</p>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card detail-section" aria-labelledby="rubric-heading">
+      <div class="authoring-section-heading">
+        <div>
+          <p class="eyebrow">Evidence design</p>
+          <h2 id="rubric-heading">Rubric criteria</h2>
+        </div>
+        {% if can_edit %}
+          <a class="button button--secondary button--small" href="{% url 'bank:question_criterion_create' item_id=item.id revision_id=revision.id %}">Add criterion</a>
+        {% endif %}
+      </div>
+
+      {% if can_edit and rubric.criteria.all %}
+        <p class="supporting-text criterion-delete-note">Deleting a criterion removes it immediately from this draft. It cannot be undone.</p>
+      {% endif %}
+
+      {% if rubric and rubric.criteria.all %}
+        <ol class="criterion-list">
+          {% for criterion in rubric.criteria.all %}
+            <li class="criterion-card">
+              <div class="criterion-heading">
+                <div>
+                  <span class="criterion-order">Criterion {{ forloop.counter }}</span>
+                  <h3>{{ criterion.label }}</h3>
+                </div>
+                <strong>{{ criterion.max_points }} point{{ criterion.max_points|pluralize }}</strong>
+              </div>
+              {% if criterion.description %}<p>{{ criterion.description }}</p>{% endif %}
+              <ul class="tag-list tag-list--compact" aria-label="Concept weights for {{ criterion.label }}">
+                {% for alignment in criterion.kc_alignments.all %}
+                  <li>{{ alignment.fine_kc.title }} · {{ alignment.weight|floatformat:2 }}</li>
+                {% empty %}
+                  <li>No concept alignment</li>
+                {% endfor %}
+              </ul>
+              {% if can_edit %}
+                <div class="criterion-actions">
+                  <a class="button button--quiet button--small" href="{% url 'bank:question_criterion_edit' item_id=item.id revision_id=revision.id criterion_id=criterion.id %}">Edit<span class="sr-only"> {{ criterion.label }}</span></a>
+                  <form method="post" action="{% url 'bank:question_criterion_delete' item_id=item.id revision_id=revision.id criterion_id=criterion.id %}">
+                    {% csrf_token %}
+                    <button class="button button--danger-quiet button--small" type="submit">Delete<span class="sr-only"> {{ criterion.label }}</span></button>
+                  </form>
+                </div>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <div class="inline-empty-state">
+          <h3>No rubric criteria yet</h3>
+          <p>At least one criterion with concept weights is required before publication.</p>
+          {% if can_edit %}<a class="button button--secondary button--small" href="{% url 'bank:question_criterion_create' item_id=item.id revision_id=revision.id %}">Add the first criterion</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="question-detail-aside" aria-label="Question metadata and publication status">
+    <section class="card detail-section detail-section--compact" aria-labelledby="metadata-heading">
+      <h2 id="metadata-heading">Revision details</h2>
+      <dl class="detail-definition-list">
+        <div><dt>Status</dt><dd>{{ revision.get_status_display }}</dd></div>
+        <div><dt>Format</dt><dd>{{ revision.get_item_type_display }}</dd></div>
+        <div><dt>Family</dt><dd>{{ item.family_code }}</dd></div>
+        <div><dt>Calculator</dt><dd>{% if revision.calculator_allowed %}Allowed{% else %}Not allowed{% endif %}</dd></div>
+        <div><dt>Source</dt><dd>{{ revision.source_license }}</dd></div>
+        {% if revision.published_at %}<div><dt>Published</dt><dd>{{ revision.published_at|date:"M j, Y" }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    <section class="card detail-section detail-section--compact" aria-labelledby="concept-heading">
+      <div class="compact-section-heading">
+        <h2 id="concept-heading">Question concepts</h2>
+        {% if can_edit %}<a href="{% url 'bank:question_tags' item_id=item.id revision_id=revision.id %}">Edit</a>{% endif %}
+      </div>
+      <div class="alignment-group">
+        <h3>Primary</h3>
+        {% if primary_alignment %}
+          <span class="tag tag--primary">{{ primary_alignment.fine_kc.title }}</span>
+          <p class="supporting-text">Evidence weight {{ primary_alignment.evidence_weight|floatformat:2 }}</p>
+        {% else %}
+          <p class="muted">Not assigned</p>
+        {% endif %}
+      </div>
+      {% if secondary_alignments %}
+        <div class="alignment-group">
+          <h3>Secondary</h3>
+          <ul class="tag-list tag-list--compact">
+            {% for alignment in secondary_alignments %}<li>{{ alignment.fine_kc.title }} · {{ alignment.evidence_weight|floatformat:2 }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+      {% if context_alignments %}
+        <div class="alignment-group">
+          <h3>Context only</h3>
+          <ul class="tag-list tag-list--compact">
+            {% for alignment in context_alignments %}<li>{{ alignment.fine_kc.title }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card detail-section detail-section--compact" aria-labelledby="readiness-heading">
+      <h2 id="readiness-heading">Publication readiness</h2>
+      {% if publication_issues %}
+        <p class="supporting-text">Resolve the following before publishing:</p>
+        <ul class="readiness-list readiness-list--issues">
+          {% for issue in publication_issues %}<li>{{ issue }}</li>{% endfor %}
+        </ul>
+      {% else %}
+        <p class="readiness-ready"><span aria-hidden="true">✓</span> Ready to publish</p>
+        <p class="supporting-text">The required answer, primary concept, rubric, and evidence mappings are in place.</p>
+      {% endif %}
+    </section>
+
+    <section class="card detail-section detail-section--compact" aria-labelledby="history-heading">
+      <h2 id="history-heading">Revision history</h2>
+      <ol class="revision-history">
+        {% for historical in revision_history %}
+          <li{% if historical.id == revision.id %} aria-current="page"{% endif %}>
+            <a href="{% url 'bank:question_detail' item_id=item.id revision_id=historical.id %}">
+              <span>Revision {{ historical.version }}</span>
+              <small>{{ historical.get_status_display }}{% if historical.published_at %} · {{ historical.published_at|date:"M j, Y" }}{% endif %}</small>
+            </a>
+          </li>
+        {% empty %}
+          <li class="muted">No earlier revisions.</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </aside>
+</div>
+
+{% if can_publish or can_revise or can_retire or can_delete %}
+  <section class="section-block" aria-labelledby="state-actions-heading">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Revision state</p>
+        <h2 id="state-actions-heading">Available actions</h2>
+      </div>
+    </div>
+    <div class="state-action-grid">
+      {% if can_publish %}
+        <article class="card state-action">
+          <h3>Publish this revision</h3>
+          <p>Publishing makes this revision available for future practice sets and permanently locks its question, concepts, and rubric.</p>
+          <form method="post" action="{% url 'bank:question_publish' item_id=item.id revision_id=revision.id %}">
+            {% csrf_token %}
+            <button class="button button--primary" type="submit"{% if publication_issues %} disabled aria-disabled="true"{% endif %}>Publish revision</button>
+          </form>
+        </article>
+      {% endif %}
+      {% if can_revise %}
+        <article class="card state-action">
+          <h3>Create a new revision</h3>
+          <p>Copy this content into a new editable draft. This revision and its student evidence remain unchanged.</p>
+          <form method="post" action="{% url 'bank:question_new_revision' item_id=item.id revision_id=revision.id %}">
+            {% csrf_token %}
+            <button class="button button--secondary" type="submit">Create draft revision</button>
+          </form>
+        </article>
+      {% endif %}
+      {% if can_retire %}
+        <article class="card state-action state-action--danger">
+          <h3>Retire this revision</h3>
+          <p>Retiring removes it from future generated sets. Existing assignments and student evidence continue to reference it.</p>
+          <form method="post" action="{% url 'bank:question_retire' item_id=item.id revision_id=revision.id %}">
+            {% csrf_token %}
+            <button class="button button--danger" type="submit">Retire revision</button>
+          </form>
+        </article>
+      {% endif %}
+      {% if can_delete %}
+        <article class="card state-action state-action--danger">
+          <h3>Delete this draft</h3>
+          <p>Draft deletion is permanent. Published or student-linked revisions cannot be deleted.</p>
+          <a class="button button--danger-outline" href="{% url 'bank:question_delete' item_id=item.id revision_id=revision.id %}">Review draft deletion</a>
+        </article>
+      {% endif %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

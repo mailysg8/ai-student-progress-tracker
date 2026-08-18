@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Review {{ attempt.student.bank_profile.display_name|default:attempt.student.username }} · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:teacher_queue' %}">Response review</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ attempt.item_revision.item.bank_code }}</span>
+</nav>
+
+<div class="page-heading page-heading--split teacher-review-heading">
+  <div>
+    <p class="eyebrow">{% if is_correction %}Grade correction{% else %}Rubric review{% endif %}</p>
+    <h1>{{ attempt.student.bank_profile.display_name|default:attempt.student.get_full_name|default:attempt.student.username }}</h1>
+    <p class="lede">{{ revision.item.bank_code }} · {{ revision.item.title }}</p>
+  </div>
+  <div class="submission-meta">
+    <span>Submitted</span>
+    <strong>{{ attempt.submitted_at|date:"M j, Y · g:i a" }}</strong>
+  </div>
+</div>
+
+{% if is_correction %}
+  <div class="notice notice--warning" role="status">
+    <strong>You are creating a grade correction.</strong>
+    <span>The previous grade remains in the audit history. The learner’s evidence projection will be rebuilt from the new final grade.</span>
+  </div>
+{% endif %}
+
+<div class="teacher-grade-layout">
+  <div class="teacher-grade-content">
+    <section class="card review-question-card" aria-labelledby="prompt-heading">
+      <div class="question-meta">
+        <span>{{ revision.get_item_type_display }}</span>
+        <span>Revision {{ revision.version }}</span>
+      </div>
+      {% if stimulus %}
+        <div class="teacher-stimulus">
+          <h2>{{ stimulus.title }}</h2>
+          {% if stimulus.body %}<p>{{ stimulus.body|linebreaksbr }}</p>{% endif %}
+          {% for series in stimulus_series %}<p class="data-values"><strong>{{ series.name|default:"Data" }}:</strong> {{ series.values|join:", " }}</p>{% endfor %}
+        </div>
+      {% endif %}
+      <h2 id="prompt-heading" class="review-prompt">{{ revision.stem }}</h2>
+    </section>
+
+    <section class="card student-response-card" aria-labelledby="response-heading">
+      <p class="eyebrow">Student response</p>
+      <h2 id="response-heading" class="sr-only">Student response</h2>
+      {% if attempt.response.text %}
+        <blockquote>{{ attempt.response.text|linebreaksbr }}</blockquote>
+      {% elif attempt.response.value is not None %}
+        <p class="large-response">{{ attempt.response.value }}</p>
+      {% else %}
+        {% for choice in revision.answer_spec.choices %}
+          {% if choice.id == attempt.response.choice %}<p class="large-response">{{ choice.text }}</p>{% endif %}
+        {% empty %}
+          <p class="large-response">{{ attempt.response.choice }}</p>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <section class="card grading-card" aria-labelledby="grade-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">{{ rubric.title }}</p>
+          <h2 id="grade-heading">Finalize rubric evidence</h2>
+        </div>
+      </div>
+
+      {% if rubric.criteria.all %}
+        <div class="rubric-reference" aria-label="Rubric criteria reference">
+          {% for criterion in rubric.criteria.all %}
+            <details>
+              <summary>{{ criterion.label }} <span>{{ criterion.max_points }} point{{ criterion.max_points|pluralize }}</span></summary>
+              {% if criterion.description %}<p>{{ criterion.description }}</p>{% endif %}
+              <ul class="tag-list tag-list--compact">
+                {% for alignment in criterion.kc_alignments.all %}<li>{{ alignment.fine_kc.title }}</li>{% endfor %}
+              </ul>
+            </details>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" class="grade-form" novalidate>
+        {% csrf_token %}
+        {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+        {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+
+        {% for field in form.visible_fields %}
+          {% if field.name == 'correction_reason' and not is_correction %}
+          {% elif field.field.widget.input_type == 'radio' %}
+            <fieldset class="rubric-fieldset">
+              <legend>{{ field.label }}</legend>
+              {{ field }}
+              {% if field.help_text %}<p class="field-help">{{ field.help_text }}</p>{% endif %}
+              {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+            </fieldset>
+          {% else %}
+            <div class="field-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="field-help">{{ field.help_text }}</p>{% endif %}
+              {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+
+        <div class="finalize-note">
+          <strong>{% if is_correction %}Saving creates a new final revision.{% else %}Finalizing makes this evidence visible in student progress.{% endif %}</strong>
+          <span>Check each criterion and keep feedback specific to the response.</span>
+        </div>
+        <div class="page-actions">
+          <button class="button button--primary" type="submit">{% if is_correction %}Save corrected grade{% else %}Finalize grade{% endif %}</button>
+          <a class="button button--quiet" href="{% url 'bank:teacher_queue' %}">Cancel</a>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <aside class="teacher-grade-aside" aria-label="Review guidance">
+    <div class="card tip-card tip-card--sticky">
+      <h2>Conceptual grading</h2>
+      <ul>
+        <li>Look for a correct statistical claim.</li>
+        <li>Check the evidence or calculation used.</li>
+        <li>Confirm the response returns to context.</li>
+      </ul>
+      <p class="supporting-text">An LLM suggestion should remain a suggestion until a teacher accepts or changes it.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

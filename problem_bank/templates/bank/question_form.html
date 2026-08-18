@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:question_bank' %}">Question bank</a>
+  {% if revision %}
+    <span aria-hidden="true">/</span>
+    <a href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">{{ revision.item.bank_code }} r{{ revision.version }}</a>
+  {% endif %}
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ page_title }}</span>
+</nav>
+
+<div class="page-heading">
+  <p class="eyebrow">Teacher authoring</p>
+  <h1>{{ page_title }}</h1>
+  <p class="lede">Build the student-facing question first. Concepts and rubric criteria can be refined before publication.</p>
+</div>
+
+{% if revision %}
+  <div class="notice notice--info" role="status">
+    <strong>Editing draft revision {{ revision.version }}.</strong>
+    <span>Published revisions are read-only. Saving here does not make this question available to students.</span>
+  </div>
+{% else %}
+  <div class="notice notice--info" role="status">
+    <strong>This creates a draft.</strong>
+    <span>You can preview, tag, and add rubric criteria before publishing it.</span>
+  </div>
+{% endif %}
+
+<form method="post" class="authoring-form" novalidate>
+  {% csrf_token %}
+  {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+
+  {% if form.non_field_errors %}
+    <div class="form-errors" role="alert">
+      <p>The draft could not be saved. Check the highlighted fields.</p>
+      {{ form.non_field_errors }}
+    </div>
+  {% endif %}
+
+  <section class="card authoring-section" aria-labelledby="identity-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Step 1</p>
+        <h2 id="identity-heading">Question identity</h2>
+      </div>
+      <p>Use a stable code and family so future revisions remain connected.</p>
+    </div>
+    <div class="authoring-grid authoring-grid--two">
+      {% for field in form.visible_fields %}
+        {% if field.name == 'bank_code' or field.name == 'family_code' or field.name == 'title' or field.name == 'item_type' %}
+          <div class="field-group{% if field.name == 'title' %} authoring-grid-span{% endif %}">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+            {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card authoring-section" aria-labelledby="prompt-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Step 2</p>
+        <h2 id="prompt-heading">Prompt and settings</h2>
+      </div>
+      <p>Write exactly what the student should see and set realistic working conditions.</p>
+    </div>
+    <div class="field-group">
+      <label for="{{ form.stem.id_for_label }}">{{ form.stem.label }}</label>
+      {{ form.stem }}
+      {% if form.stem.help_text %}<p class="field-help" id="{{ form.stem.auto_id }}_helptext">{{ form.stem.help_text }}</p>{% endif %}
+      {% if form.stem.errors %}<div class="field-error" role="alert">{{ form.stem.errors }}</div>{% endif %}
+    </div>
+    <div class="authoring-grid authoring-grid--three">
+      {% for field in form.visible_fields %}
+        {% if field.name == 'difficulty' or field.name == 'estimated_minutes' or field.name == 'source_license' %}
+          <div class="field-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+            {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="authoring-check">
+      {{ form.calculator_allowed }}
+      <div>
+        <label for="{{ form.calculator_allowed.id_for_label }}">{{ form.calculator_allowed.label }}</label>
+        {% if form.calculator_allowed.help_text %}<p class="field-help" id="{{ form.calculator_allowed.auto_id }}_helptext">{{ form.calculator_allowed.help_text }}</p>{% endif %}
+        {% if form.calculator_allowed.errors %}<div class="field-error" role="alert">{{ form.calculator_allowed.errors }}</div>{% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card authoring-section" aria-labelledby="stimulus-editor-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Optional context</p>
+        <h2 id="stimulus-editor-heading">Stimulus and dataset</h2>
+      </div>
+      <p>Leave these fields blank when the question is self-contained.</p>
+    </div>
+    <div class="authoring-grid authoring-grid--two">
+      {% for field in form.visible_fields %}
+        {% if field.name == 'stimulus_title' or field.name == 'stimulus_body' or field.name == 'dataset_series' or field.name == 'stimulus_alt_text' %}
+          <div class="field-group{% if field.name != 'stimulus_title' %} authoring-grid-span{% endif %}">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+            {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card authoring-section" aria-labelledby="answer-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Step 3</p>
+        <h2 id="answer-heading">Answer definition</h2>
+      </div>
+      <p id="answer-section-status" aria-live="polite">Complete the fields for the selected question format.</p>
+    </div>
+
+    <div class="answer-editor" data-answer-section="MCQ">
+      <h3>Multiple-choice answer</h3>
+      {% for field in form.visible_fields %}
+        {% if field.name == 'mcq_choices' or field.name == 'correct_choice' %}
+          <div class="field-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+            {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="answer-editor" data-answer-section="NUMERIC">
+      <h3>Numeric answer</h3>
+      <div class="authoring-grid authoring-grid--three">
+        {% for field in form.visible_fields %}
+          {% if field.name == 'numeric_expected' or field.name == 'numeric_tolerance' or field.name == 'answer_label' %}
+            <div class="field-group">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+              {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="answer-editor" data-answer-section="SHORT_TEXT">
+      <h3>Short-response reference</h3>
+      <div class="field-group">
+        <label for="{{ form.sample_response.id_for_label }}">{{ form.sample_response.label }}</label>
+        {{ form.sample_response }}
+        {% if form.sample_response.help_text %}<p class="field-help" id="{{ form.sample_response.auto_id }}_helptext">{{ form.sample_response.help_text }}</p>{% endif %}
+        {% if form.sample_response.errors %}<div class="field-error" role="alert">{{ form.sample_response.errors }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="field-group objective-explanation">
+      <label for="{{ form.explanation.id_for_label }}">{{ form.explanation.label }}</label>
+      {{ form.explanation }}
+      {% if form.explanation.help_text %}<p class="field-help" id="{{ form.explanation.auto_id }}_helptext">{{ form.explanation.help_text }}</p>{% endif %}
+      {% if form.explanation.errors %}<div class="field-error" role="alert">{{ form.explanation.errors }}</div>{% endif %}
+    </div>
+  </section>
+
+  <div class="authoring-actions">
+    <div>
+      <strong>Save as a draft</strong>
+      <span>Publishing is a separate step after tags, rubric criteria, and preview are complete.</span>
+    </div>
+    <div class="page-actions">
+      <button class="button button--primary" type="submit">{{ submit_label }}</button>
+      {% if revision %}
+        <a class="button button--quiet" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">Cancel</a>
+      {% else %}
+        <a class="button button--quiet" href="{% url 'bank:question_bank' %}">Cancel</a>
+      {% endif %}
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const typeSelect = document.getElementById("id_item_type");
+    const sections = document.querySelectorAll("[data-answer-section]");
+    const status = document.getElementById("answer-section-status");
+    if (!typeSelect || !sections.length) return;
+
+    const labels = {
+      MCQ: "Showing multiple-choice answer fields.",
+      NUMERIC: "Showing numeric answer fields.",
+      SHORT_TEXT: "Showing short-response reference fields."
+    };
+
+    const updateAnswerFields = () => {
+      const selectedType = typeSelect.value;
+      sections.forEach((section) => {
+        section.hidden = section.dataset.answerSection !== selectedType;
+      });
+      if (status) status.textContent = labels[selectedType] || "Select a question format to continue.";
+    };
+
+    typeSelect.addEventListener("change", updateAnswerFields);
+    updateAnswerFields();
+  })();
+</script>
+{% endblock %}

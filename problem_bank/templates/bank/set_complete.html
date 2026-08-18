@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Set complete · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<section class="completion-card" aria-labelledby="complete-heading">
+  <span class="completion-mark" aria-hidden="true">✦</span>
+  <p class="eyebrow">Set complete</p>
+  <h1 id="complete-heading">You finished {{ problem_set.title }}.</h1>
+  <p class="lede">That work added useful evidence. Your next set can adjust as reviewed responses become available.</p>
+
+  <dl class="completion-stats">
+    <div>
+      <dt>Feedback ready</dt>
+      <dd>{{ graded_count }}</dd>
+    </div>
+    <div>
+      <dt>Awaiting review</dt>
+      <dd>{{ pending_count }}</dd>
+    </div>
+  </dl>
+
+  {% if pending_count %}
+    <div class="notice notice--quiet" role="status">
+      <strong>Some evidence is still being reviewed.</strong>
+      <span>Your progress will update when your teacher finalizes those rubric scores.</span>
+    </div>
+  {% endif %}
+
+  <div class="page-actions page-actions--center">
+    <a class="button button--primary" href="{% url 'bank:progress' %}">View my progress</a>
+    <a class="button button--secondary" href="{% url 'bank:home' %}">Return to practice</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}{{ problem_set.title }} · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:home' %}">Practice</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Set overview</span>
+</nav>
+
+<div class="page-heading page-heading--split">
+  <div>
+    <p class="eyebrow">Focused practice set</p>
+    <h1>{{ problem_set.title }}</h1>
+    <p class="lede">{{ problem_set.generation_reason|default:"A short sequence selected from the evidence available so far." }}</p>
+  </div>
+  <div class="set-facts" aria-label="Set details">
+    <span><strong>{{ set_items|length }}</strong> questions</span>
+    <span><strong>{{ problem_set.estimated_minutes }}</strong> minutes</span>
+  </div>
+</div>
+
+{% if problem_set.inventory_shortfall %}
+  <div class="notice" role="status">
+    <strong>This set is a little shorter than planned.</strong>
+    <span>The bank does not yet have enough unused questions in every focus area.</span>
+  </div>
+{% endif %}
+
+<section class="card" aria-labelledby="questions-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Your route</p>
+      <h2 id="questions-heading">Questions</h2>
+    </div>
+  </div>
+  <ol class="question-list">
+    {% for set_item in set_items %}
+      <li>
+        <div class="question-number" aria-hidden="true">{{ set_item.position }}</div>
+        <div class="question-list-main">
+          <strong>Question {{ set_item.position }}</strong>
+          <span>{{ set_item.item_revision.get_item_type_display }} · About {{ set_item.item_revision.estimated_minutes }} min</span>
+        </div>
+        {% with submitted_attempt=set_item.attempts.first %}
+          {% if submitted_attempt %}
+            {% if submitted_attempt.status == 'GRADED' %}
+              <span class="status-chip status-chip--done">Feedback ready</span>
+            {% else %}
+              <span class="status-chip status-chip--pending">Awaiting review</span>
+            {% endif %}
+          {% else %}
+            <a class="button button--small button--secondary" href="{% url 'bank:question' problem_set.pk set_item.position %}">
+              {% if forloop.first %}Start{% else %}Open{% endif %}
+            </a>
+          {% endif %}
+        {% endwith %}
+      </li>
+    {% empty %}
+      <li class="empty-list">No questions were available for this set.</li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="page-actions">
+  {% if set_items %}
+    <a class="button button--primary" href="{% url 'bank:question' problem_set.pk set_items.0.position %}">Begin or review set</a>
+  {% endif %}
+  <a class="button button--quiet" href="{% url 'bank:home' %}">Back to practice</a>
+</div>
+{% endblock %}

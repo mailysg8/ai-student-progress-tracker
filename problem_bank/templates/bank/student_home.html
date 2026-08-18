@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}Practice · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">Your practice space</p>
+    <h1>Welcome back, {{ user.bank_profile.display_name|default:user.first_name|default:user.username }}.</h1>
+    <p class="lede">A short, focused set is ready when you are.</p>
+  </div>
+</div>
+
+<div class="student-dashboard">
+  <section class="card practice-card" aria-labelledby="practice-heading">
+    {% if current_set %}
+      <div class="card-heading-row">
+        <div>
+          <p class="eyebrow">Continue practising</p>
+          <h2 id="practice-heading">{{ current_set.title }}</h2>
+        </div>
+        <span class="time-pill">About {{ current_set.estimated_minutes }} min</span>
+      </div>
+      <p>{{ current_set.generation_reason|default:"This set mixes focused practice with a check of what you already know." }}</p>
+      <p class="supporting-text">{{ current_set.set_items.count }} question{{ current_set.set_items.count|pluralize }} · Your work is saved after every response</p>
+      <a class="button button--primary" href="{% url 'bank:set_overview' current_set.pk %}">
+        {% if current_set.status == 'IN_PROGRESS' %}Continue set{% else %}View set{% endif %}
+      </a>
+    {% else %}
+      <p class="eyebrow">Ready for the next step?</p>
+      <h2 id="practice-heading">Build a focused practice set</h2>
+      <p>We’ll choose a small set using the evidence available so far. New learners start with a balanced diagnostic.</p>
+      <form action="{% url 'bank:create_set' %}" method="post">
+        {% csrf_token %}
+        <button class="button button--primary" type="submit">Create my next set</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <aside class="card calm-card" aria-labelledby="review-heading">
+    <span class="icon-circle" aria-hidden="true">✓</span>
+    <h2 id="review-heading">Teacher review</h2>
+    {% if pending_review %}
+      <p><strong>{{ pending_review }}</strong> short response{{ pending_review|pluralize }} awaiting review.</p>
+      <p class="supporting-text">Your progress will update after the feedback is finalized.</p>
+    {% else %}
+      <p>No responses are waiting for review.</p>
+      <p class="supporting-text">Short responses appear here when your teacher is reviewing them.</p>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="section-block" aria-labelledby="evidence-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Current picture</p>
+      <h2 id="evidence-heading">Learning evidence</h2>
+    </div>
+    <a class="text-link" href="{% url 'bank:progress' %}">See all progress <span aria-hidden="true">→</span></a>
+  </div>
+
+  {% if snapshots %}
+    <div class="evidence-grid">
+      {% for snapshot in snapshots %}
+        <article class="evidence-card">
+          <h3>{{ snapshot.modeling_kc.title }}</h3>
+          {% if snapshot.score is not None %}
+            <div class="score-row">
+              <progress value="{{ snapshot.score }}" max="1" aria-label="Evidence score {{ snapshot.score|floatformat:2 }} out of 1"></progress>
+              <strong>{{ snapshot.score|floatformat:2 }}</strong>
+            </div>
+          {% else %}
+            <div class="empty-meter" aria-hidden="true"></div>
+          {% endif %}
+          <p class="status-label">{{ snapshot.status_label }}</p>
+          <p class="supporting-text">{{ snapshot.evidence_count }} independent question{{ snapshot.evidence_count|pluralize }} recorded</p>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>Your evidence picture will grow here</h3>
+      <p>Complete a few questions to begin. “Not yet assessed” means exactly that—not that you cannot do the skill.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

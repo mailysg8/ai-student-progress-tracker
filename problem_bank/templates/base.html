@@ -1,0 +1,61 @@
+{% load static %}
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Stellar Education Labs, an evidence-informed statistics practice tool.">
+  <title>{% block title %}Stellar Education Labs{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'bank/styles.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'bank:home' %}{% else %}{% url 'login' %}{% endif %}" aria-label="Stellar Education Labs home">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>Stellar Education Labs</span>
+      </a>
+
+      {% if user.is_authenticated %}
+        <nav class="primary-nav" aria-label="Primary navigation">
+          {% if user.bank_profile.role == 'TEACHER' %}
+            <a href="{% url 'bank:teacher_queue' %}"{% if active_nav == 'review' %} aria-current="page"{% endif %}>Review</a>
+            <a href="{% url 'bank:question_bank' %}"{% if active_nav == 'bank' %} aria-current="page"{% endif %}>Question bank</a>
+          {% else %}
+            <a href="{% url 'bank:home' %}"{% if active_nav == 'practice' %} aria-current="page"{% endif %}>Practice</a>
+            <a href="{% url 'bank:progress' %}"{% if active_nav == 'progress' %} aria-current="page"{% endif %}>Progress</a>
+          {% endif %}
+        </nav>
+
+        <div class="account-menu">
+          <span class="account-name">{{ user.bank_profile.display_name|default:user.get_short_name|default:user.username }}</span>
+          <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button class="link-button" type="submit">Sign out</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="message-region" aria-live="polite" aria-atomic="true">
+      {% for message in messages %}
+        <p class="message{% if message.tags %} message--{{ message.tags }}{% endif %}">{{ message }}</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <main id="main-content" class="page-shell" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <p>Evidence helps guide the next practice choice. It is not a permanent label.</p>
+  </footer>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>
