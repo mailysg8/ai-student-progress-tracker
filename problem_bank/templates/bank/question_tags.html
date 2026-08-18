@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Concept tags · {{ revision.item.bank_code }} · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:question_bank' %}">Question bank</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">{{ revision.item.bank_code }} r{{ revision.version }}</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Concept tags</span>
+</nav>
+
+<div class="page-heading">
+  <p class="eyebrow">Evidence design</p>
+  <h1>Tag {{ revision.item.bank_code }}</h1>
+  <p class="lede">Connect the question to the fine-grained knowledge components it can meaningfully assess.</p>
+</div>
+
+<div class="notice notice--info" role="status">
+  <strong>Choose tags based on evidence, not topic words alone.</strong>
+  <span>Exactly one primary concept is required for publication. Secondary concepts receive evidence; context-only tags organize content without claiming mastery evidence.</span>
+</div>
+
+<form method="post" class="authoring-form authoring-form--narrow" novalidate>
+  {% csrf_token %}
+  {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+
+  {% if form.non_field_errors %}
+    <div class="form-errors" role="alert">
+      <p>The concepts could not be saved.</p>
+      {{ form.non_field_errors }}
+    </div>
+  {% endif %}
+
+  <section class="card authoring-section" aria-labelledby="primary-tag-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Required for publication</p>
+        <h2 id="primary-tag-heading">Primary concept</h2>
+      </div>
+      <p>The main knowledge component demonstrated by a successful response.</p>
+    </div>
+    <div class="field-group">
+      <label for="{{ form.primary_kc.id_for_label }}">{{ form.primary_kc.label }}</label>
+      {{ form.primary_kc }}
+      {% if form.primary_kc.help_text %}<p class="field-help" id="{{ form.primary_kc.auto_id }}_helptext">{{ form.primary_kc.help_text }}</p>{% endif %}
+      {% if form.primary_kc.errors %}<div class="field-error" role="alert">{{ form.primary_kc.errors }}</div>{% endif %}
+    </div>
+  </section>
+
+  <section class="card authoring-section" aria-labelledby="secondary-tag-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Optional evidence</p>
+        <h2 id="secondary-tag-heading">Secondary concepts</h2>
+      </div>
+      <p>Select only concepts that the response independently demonstrates.</p>
+    </div>
+    <fieldset class="choice-fieldset authoring-choice-list">
+      <legend>{{ form.secondary_kcs.label }}</legend>
+      {{ form.secondary_kcs }}
+      {% if form.secondary_kcs.help_text %}<p class="field-help" id="{{ form.secondary_kcs.auto_id }}_helptext">{{ form.secondary_kcs.help_text }}</p>{% endif %}
+      {% if form.secondary_kcs.errors %}<div class="field-error" role="alert">{{ form.secondary_kcs.errors }}</div>{% endif %}
+    </fieldset>
+  </section>
+
+  <section class="card authoring-section" aria-labelledby="context-tag-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Optional organization</p>
+        <h2 id="context-tag-heading">Context-only concepts</h2>
+      </div>
+      <p>Use these for related material that should not receive evidence from this question.</p>
+    </div>
+    <fieldset class="choice-fieldset authoring-choice-list">
+      <legend>{{ form.context_kcs.label }}</legend>
+      {{ form.context_kcs }}
+      {% if form.context_kcs.help_text %}<p class="field-help" id="{{ form.context_kcs.auto_id }}_helptext">{{ form.context_kcs.help_text }}</p>{% endif %}
+      {% if form.context_kcs.errors %}<div class="field-error" role="alert">{{ form.context_kcs.errors }}</div>{% endif %}
+    </fieldset>
+  </section>
+
+  <div class="authoring-actions">
+    <div>
+      <strong>Draft concepts remain editable.</strong>
+      <span>They become immutable when the question revision is published.</span>
+    </div>
+    <div class="page-actions">
+      <button class="button button--primary" type="submit">Save concept tags</button>
+      <a class="button button--quiet" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">Cancel</a>
+    </div>
+  </div>
+</form>
+{% endblock %}

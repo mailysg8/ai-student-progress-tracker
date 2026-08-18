@@ -8,6 +8,7 @@ model's assumptions.
 The prototype supports:
 
 - versioned multiple-choice, numeric, and short-response items;
+- a teacher authoring workspace for drafts, datasets, answers, KC tags, and rubrics;
 - fine-grained KC tags and criterion-to-KC analytic rubrics;
 - immediate deterministic grading for objective items;
 - a teacher review queue for short responses;
@@ -48,6 +49,22 @@ Open <http://127.0.0.1:8000/> and use one of the seeded accounts:
 | Teacher | `demo_teacher` | `demo-pass` |
 
 These credentials are development fixtures only. Do not deploy them.
+
+### Teacher question-bank workflow
+
+Sign in as `demo_teacher`, choose **Question bank** in the header, then use
+**New question**. A new question stays a draft while you:
+
+1. edit the prompt, structured answer, optional dataset, and calculator policy;
+2. assign one primary fine-grained KC plus optional secondary/context tags;
+3. add analytic rubric criteria and map each criterion to tagged KCs; and
+4. review the student preview and publication-readiness checklist.
+
+Publishing locks that exact revision. Use **Create draft revision** to make a
+deep editable copy; publishing the replacement retires the earlier version in
+the same transaction. Existing assignments and evidence remain pinned to the
+older version. Published questions can also be retired from future generation,
+while only unassigned drafts can be permanently deleted.
 
 Questions marked as calculator-allowed include a responsive Desmos graphing
 calculator. The supplied dataset is preloaded as `L` (or `L_1`, `L_2`, and so
@@ -110,8 +127,8 @@ events or projections rather than writing directly into the old CSV/BKT path.
 
 ## Recommended next milestones
 
-1. Add a guided teacher authoring/import screen that produces drafts, validates
-   assets and alt text, proposes fine-KC tags, and requires human publication.
+1. Extend the guided authoring screen into an intake pipeline for file/image
+   extraction, asset review, AI-assisted tag/rubric suggestions, and approval.
 2. Import the full curriculum framework and build enough parallel item families
    to support exposure control, spacing, and transfer—not just repeated contexts.
 3. Add an LLM grader in shadow mode with strict structured output, prompt/model

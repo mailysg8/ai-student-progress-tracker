@@ -7,9 +7,12 @@
   <div>
     <p class="eyebrow">Teacher workspace</p>
     <h1>Question bank</h1>
-    <p class="lede">Published questions, rubric coverage, and versioned instructional tags.</p>
+    <p class="lede">Create, review, and publish versioned questions with traceable concepts and rubrics.</p>
   </div>
-  <a class="button button--secondary" href="{% url 'bank:teacher_queue' %}">Open review queue</a>
+  <div class="heading-actions">
+    <a class="button button--primary" href="{% url 'bank:question_create' %}">New question</a>
+    <a class="button button--secondary" href="{% url 'bank:teacher_queue' %}">Open review queue</a>
+  </div>
 </div>
 
 <section class="pipeline-strip" aria-labelledby="pipeline-heading">
@@ -26,18 +29,65 @@
   </ol>
 </section>
 
+<section class="card bank-filters" aria-labelledby="filter-heading">
+  <div class="bank-filter-heading">
+    <div>
+      <p class="eyebrow">Find questions</p>
+      <h2 id="filter-heading">Filter the inventory</h2>
+    </div>
+    <div class="status-counts" aria-label="Revision counts by status">
+      <span><strong>{{ status_counts.DRAFT|default:0 }}</strong> draft</span>
+      <span><strong>{{ status_counts.PUBLISHED|default:0 }}</strong> published</span>
+      <span><strong>{{ status_counts.RETIRED|default:0 }}</strong> retired</span>
+    </div>
+  </div>
+
+  <form method="get" class="bank-filter-form" role="search">
+    <div class="field-group bank-search-field">
+      <label for="id_q">Search</label>
+      <input id="id_q" type="search" name="q" value="{{ query }}" placeholder="Code, title, prompt, or concept">
+    </div>
+    <div class="field-group">
+      <label for="id_status">Status</label>
+      <select id="id_status" name="status">
+        <option value=""{% if not status_filter %} selected{% endif %}>Active revisions</option>
+        <option value="ALL"{% if status_filter == 'ALL' %} selected{% endif %}>All statuses</option>
+        <option value="DRAFT"{% if status_filter == 'DRAFT' %} selected{% endif %}>Draft</option>
+        <option value="PUBLISHED"{% if status_filter == 'PUBLISHED' %} selected{% endif %}>Published</option>
+        <option value="RETIRED"{% if status_filter == 'RETIRED' %} selected{% endif %}>Retired</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label for="id_type">Format</label>
+      <select id="id_type" name="type">
+        <option value="">All formats</option>
+        {% for value, label in types %}
+          <option value="{{ value }}"{% if type_filter == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="bank-filter-actions">
+      <button class="button button--secondary" type="submit">Apply filters</button>
+      {% if query or status_filter or type_filter %}
+        <a class="button button--quiet" href="{% url 'bank:question_bank' %}">Clear</a>
+      {% endif %}
+    </div>
+  </form>
+</section>
+
 <section class="section-block" aria-labelledby="inventory-heading">
   <div class="section-heading">
     <div>
       <p class="eyebrow">Inventory</p>
       <h2 id="inventory-heading">Question revisions</h2>
     </div>
-    <span class="count-chip">{{ revisions|length }} revision{{ revisions|length|pluralize }}</span>
+    <span class="count-chip" role="status">{{ revisions|length }} result{{ revisions|length|pluralize }}</span>
   </div>
 
   {% if revisions %}
     <div class="table-scroll" tabindex="0" aria-label="Question bank inventory table">
       <table class="data-table bank-table">
+        <caption class="sr-only">Question revisions matching the selected filters</caption>
         <thead>
           <tr>
             <th scope="col">Question</th>
@@ -45,13 +95,14 @@
             <th scope="col">Primary concept</th>
             <th scope="col">Rubric</th>
             <th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {% for revision in revisions %}
             <tr>
               <th scope="row">
-                <span>{{ revision.item.bank_code }} · {{ revision.item.title }}</span>
+                <a class="bank-question-link" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">{{ revision.item.bank_code }} · {{ revision.item.title }}</a>
                 <small>Revision {{ revision.version }} · {{ revision.estimated_minutes }} min</small>
               </th>
               <td>{{ revision.get_item_type_display }}</td>
@@ -64,10 +115,15 @@
               </td>
               <td>
                 {% with item_rubric=revision.rubrics.first %}
-                  {% if item_rubric %}{{ item_rubric.criteria.count }} criteria{% else %}<span class="muted">Missing</span>{% endif %}
+                  {% if item_rubric %}{{ item_rubric.criteria.count }} criterion{{ item_rubric.criteria.count|pluralize }}{% else %}<span class="muted">Missing</span>{% endif %}
                 {% endwith %}
               </td>
-              <td><span class="status-chip {% if revision.status == 'PUBLISHED' %}status-chip--done{% else %}status-chip--draft{% endif %}">{{ revision.get_status_display }}</span></td>
+              <td>
+                <span class="status-chip {% if revision.status == 'PUBLISHED' %}status-chip--done{% elif revision.status == 'RETIRED' %}status-chip--retired{% else %}status-chip--draft{% endif %}">{{ revision.get_status_display }}</span>
+              </td>
+              <td class="bank-row-action">
+                <a class="button button--small button--quiet" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">View<span class="sr-only"> {{ revision.item.bank_code }} revision {{ revision.version }}</span></a>
+              </td>
             </tr>
           {% endfor %}
         </tbody>
@@ -75,8 +131,17 @@
     </div>
   {% else %}
     <div class="empty-state empty-state--large">
-      <h2>No question revisions yet</h2>
-      <p>Run the demo seed command to load the Unit 1 prototype inventory.</p>
+      <h2>No matching revisions</h2>
+      {% if query or status_filter or type_filter %}
+        <p>Try clearing one or more filters, or create a new question.</p>
+        <div class="page-actions page-actions--center">
+          <a class="button button--secondary" href="{% url 'bank:question_bank' %}">Clear filters</a>
+          <a class="button button--primary" href="{% url 'bank:question_create' %}">New question</a>
+        </div>
+      {% else %}
+        <p>Create the first draft to start building your question bank.</p>
+        <a class="button button--primary" href="{% url 'bank:question_create' %}">New question</a>
+      {% endif %}
     </div>
   {% endif %}
 </section>

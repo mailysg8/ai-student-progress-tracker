@@ -7,6 +7,7 @@ BKT.
 
 from __future__ import annotations
 
+import math
 import uuid
 
 from django.conf import settings
@@ -162,6 +163,24 @@ class Stimulus(models.Model):
     alt_text = models.TextField(blank=True)
     source_note = models.CharField(max_length=240, default="Original prototype content")
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = Stimulus.objects.get(pk=self.pk)
+            instructional_fields = ("title", "body", "kind", "data", "alt_text", "source_note")
+            if previous.item_revisions.filter(published_at__isnull=False).exists() and any(
+                getattr(previous, field) != getattr(self, field)
+                for field in instructional_fields
+            ):
+                raise ValidationError(
+                    "A stimulus used by published content is immutable; clone it first."
+                )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.item_revisions.filter(published_at__isnull=False).exists():
+            raise ValidationError("A stimulus used by published content cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
     def __str__(self) -> str:
         return self.title
 
@@ -175,6 +194,20 @@ class Item(models.Model):
 
     class Meta:
         ordering = ["bank_code"]
+
+    def save(self, *args, **kwargs):
+        # UUID primary keys are populated before the first save, so ``pk`` is
+        # not a reliable persisted-record check here.
+        if not self._state.adding:
+            previous = Item.objects.get(pk=self.pk)
+            if previous.revisions.filter(published_at__isnull=False).exists() and any(
+                getattr(previous, field) != getattr(self, field)
+                for field in ("bank_code", "family_code", "title")
+            ):
+                raise ValidationError(
+                    "Question identity is immutable after publication; create a new item."
+                )
+        return super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.bank_code} — {self.title}"
@@ -224,10 +257,22 @@ class ItemRevision(models.Model):
         if not 1 <= self.difficulty <= 5:
             errors["difficulty"] = "Difficulty must be between 1 and 5."
         spec = self.answer_spec or {}
+        if not isinstance(spec, dict):
+            errors["answer_spec"] = "Answer specification must be an object."
+            spec = {}
         if self.item_type == self.ItemType.MCQ:
             choices = spec.get("choices", [])
+            if not isinstance(choices, list) or any(
+                not isinstance(choice, dict) for choice in choices
+            ):
+                choices = []
             choice_ids = {choice.get("id") for choice in choices}
-            if len(choices) < 2 or None in choice_ids or len(choice_ids) != len(choices):
+            if (
+                len(choices) < 2
+                or any(not choice.get("text") for choice in choices)
+                or None in choice_ids
+                or len(choice_ids) != len(choices)
+            ):
                 errors["answer_spec"] = "MCQ items need at least two uniquely keyed choices."
             if spec.get("correct") not in choice_ids:
                 errors["answer_spec"] = "MCQ items need exactly one valid correct choice."
@@ -235,10 +280,18 @@ class ItemRevision(models.Model):
             if "expected" not in spec:
                 errors["answer_spec"] = "Numeric items need an expected value."
             try:
-                if float(spec.get("tolerance", 0)) < 0:
+                expected = float(spec.get("expected"))
+                tolerance = float(spec.get("tolerance", 0))
+                if not math.isfinite(expected):
+                    errors["answer_spec"] = "Numeric expected value must be finite."
+                if not math.isfinite(tolerance) or tolerance < 0:
                     errors["answer_spec"] = "Numeric tolerance cannot be negative."
             except (TypeError, ValueError):
-                errors["answer_spec"] = "Numeric tolerance must be a number."
+                errors["answer_spec"] = "Numeric expected value and tolerance must be numbers."
+        if self.status == self.Status.DRAFT and self.published_at is not None:
+            errors["published_at"] = "A draft cannot have a publication timestamp."
+        if self.status in {self.Status.PUBLISHED, self.Status.RETIRED} and self.published_at is None:
+            errors["published_at"] = "Published and retired revisions need a publication timestamp."
         if errors:
             raise ValidationError(errors)
 
@@ -257,6 +310,7 @@ class ItemRevision(models.Model):
                     "estimated_minutes",
                     "calculator_allowed",
                     "source_license",
+                    "published_at",
                 )
                 if any(getattr(previous, field) != getattr(self, field) for field in immutable):
                     raise ValidationError(
@@ -273,6 +327,11 @@ class ItemRevision(models.Model):
                     )
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.published_at is not None or self.status != self.Status.DRAFT:
+            raise ValidationError("Published and retired item revisions cannot be deleted.")
+        return super().delete(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.item.bank_code} r{self.version}"
@@ -308,6 +367,10 @@ class ItemKCAlignment(models.Model):
             raise ValidationError({"evidence_weight": "Weight must be in (0, 1]."})
 
     def save(self, *args, **kwargs):
+        if self.pk:
+            previous = ItemKCAlignment.objects.select_related("item_revision").get(pk=self.pk)
+            if previous.item_revision.published_at is not None:
+                raise ValidationError("Published item alignments are immutable.")
         if self.item_revision.published_at is not None:
             raise ValidationError("Published item alignments are immutable.")
         self.full_clean()
@@ -338,11 +401,15 @@ class RubricRevision(models.Model):
 
     def save(self, *args, **kwargs):
         if self.pk:
-            previous = RubricRevision.objects.get(pk=self.pk)
+            previous = RubricRevision.objects.select_related("item_revision").get(pk=self.pk)
             if previous.item_revision.published_at is not None:
                 raise ValidationError(
                     "Published rubric revisions are immutable; create a new item revision."
                 )
+        if self.item_revision.published_at is not None:
+            raise ValidationError(
+                "Published rubric revisions are immutable; create a new item revision."
+            )
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
@@ -374,6 +441,12 @@ class RubricCriterion(models.Model):
             raise ValidationError({"max_points": "A criterion must be worth at least 1 point."})
 
     def save(self, *args, **kwargs):
+        if self.pk:
+            previous = RubricCriterion.objects.select_related(
+                "rubric__item_revision"
+            ).get(pk=self.pk)
+            if previous.rubric.item_revision.published_at is not None:
+                raise ValidationError("Published rubric criteria are immutable.")
         if self.rubric.item_revision.published_at is not None:
             raise ValidationError("Published rubric criteria are immutable.")
         self.full_clean()
@@ -411,6 +484,12 @@ class CriterionKCAlignment(models.Model):
             raise ValidationError({"weight": "Weight must be in (0, 1]."})
 
     def save(self, *args, **kwargs):
+        if self.pk:
+            previous = CriterionKCAlignment.objects.select_related(
+                "criterion__rubric__item_revision"
+            ).get(pk=self.pk)
+            if previous.criterion.rubric.item_revision.published_at is not None:
+                raise ValidationError("Published criterion alignments are immutable.")
         if self.criterion.rubric.item_revision.published_at is not None:
             raise ValidationError("Published criterion alignments are immutable.")
         self.full_clean()

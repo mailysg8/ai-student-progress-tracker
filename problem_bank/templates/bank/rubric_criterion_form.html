@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}{% firstof page_title "Rubric criterion" %} · Stellar Education Labs{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{% url 'bank:question_bank' %}">Question bank</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">{{ revision.item.bank_code }} r{{ revision.version }}</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{% firstof page_title "Rubric criterion" %}</span>
+</nav>
+
+<div class="page-heading">
+  <p class="eyebrow">Analytic rubric</p>
+  <h1>{% firstof page_title "Rubric criterion" %}</h1>
+  <p class="lede">Describe one observable part of understanding and map its evidence to one or more fine-grained concepts.</p>
+</div>
+
+<div class="notice notice--info" role="status">
+  <strong>Criterion concept weights must total 1.</strong>
+  <span>For example, use 1.0 for one concept or 0.7 and 0.3 across two concepts.</span>
+</div>
+
+<form method="post" class="authoring-form authoring-form--narrow" novalidate>
+  {% csrf_token %}
+  {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+
+  {% if form.non_field_errors %}
+    <div class="form-errors" role="alert">
+      <p>The criterion could not be saved.</p>
+      {{ form.non_field_errors }}
+    </div>
+  {% endif %}
+
+  <section class="card authoring-section" aria-labelledby="criterion-definition-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">What to observe</p>
+        <h2 id="criterion-definition-heading">Criterion definition</h2>
+      </div>
+    </div>
+    <div class="authoring-grid authoring-grid--two">
+      {% for field in form.visible_fields %}
+        <div class="field-group{% if field.name == 'label' or field.name == 'description' %} authoring-grid-span{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+          {% if field.errors %}<div class="field-error" role="alert">{{ field.errors }}</div>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card authoring-section" aria-labelledby="criterion-alignment-heading">
+    <div class="authoring-section-heading">
+      <div>
+        <p class="eyebrow">Where evidence goes</p>
+        <h2 id="criterion-alignment-heading">Concept weights</h2>
+      </div>
+      <p>Use the blank rows provided. Mark an existing row for removal when necessary.</p>
+    </div>
+
+    {% with rows=alignment_formset|default:formset %}
+      {{ rows.management_form }}
+      {% if rows.non_form_errors %}
+        <div class="form-errors" role="alert">{{ rows.non_form_errors }}</div>
+      {% endif %}
+
+      <ol class="alignment-formset">
+      {% for alignment in rows %}
+        <li class="alignment-form-row">
+          {% for hidden in alignment.hidden_fields %}{{ hidden }}{% endfor %}
+          <div class="alignment-row-heading">
+            <h3>Concept row {{ forloop.counter }}</h3>
+            {% if alignment.DELETE %}
+              <div class="delete-row-control">
+                {{ alignment.DELETE }}
+                <label for="{{ alignment.DELETE.id_for_label }}">Remove this row</label>
+              </div>
+            {% endif %}
+          </div>
+          {% if alignment.non_field_errors %}<div class="field-error" role="alert">{{ alignment.non_field_errors }}</div>{% endif %}
+          <div class="authoring-grid authoring-grid--alignment">
+            <div class="field-group">
+              <label for="{{ alignment.fine_kc.id_for_label }}">{{ alignment.fine_kc.label }}</label>
+              {{ alignment.fine_kc }}
+              {% if alignment.fine_kc.help_text %}<p class="field-help" id="{{ alignment.fine_kc.auto_id }}_helptext">{{ alignment.fine_kc.help_text }}</p>{% endif %}
+              {% if alignment.fine_kc.errors %}<div class="field-error" role="alert">{{ alignment.fine_kc.errors }}</div>{% endif %}
+            </div>
+            <div class="field-group">
+              <label for="{{ alignment.weight.id_for_label }}">{{ alignment.weight.label }}</label>
+              {{ alignment.weight }}
+              {% if alignment.weight.help_text %}<p class="field-help" id="{{ alignment.weight.auto_id }}_helptext">{{ alignment.weight.help_text }}</p>{% endif %}
+              {% if alignment.weight.errors %}<div class="field-error" role="alert">{{ alignment.weight.errors }}</div>{% endif %}
+            </div>
+          </div>
+        </li>
+      {% empty %}
+        <li class="inline-empty-state">No concept rows are available.</li>
+      {% endfor %}
+      </ol>
+    {% endwith %}
+  </section>
+
+  <div class="authoring-actions">
+    <div>
+      <strong>Keep each criterion observable.</strong>
+      <span>A teacher or future grading assistant should be able to point to evidence in the response.</span>
+    </div>
+    <div class="page-actions">
+      <button class="button button--primary" type="submit">{% firstof submit_label "Save criterion" %}</button>
+      <a class="button button--quiet" href="{% url 'bank:question_detail' item_id=revision.item_id revision_id=revision.id %}">Cancel</a>
+    </div>
+  </div>
+</form>
+{% endblock %}

@@ -9,17 +9,40 @@ from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
+from django.db.models import Q
+from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .authoring import (
+    create_question_draft,
+    create_question_revision,
+    delete_question_draft,
+    delete_rubric_criterion,
+    publication_issues,
+    publish_question_revision,
+    replace_question_tags,
+    retire_question_revision,
+    save_rubric_criterion,
+    update_question_draft,
+)
 from .desmos import build_desmos_context
-from .forms import AnswerForm, TeacherGradeForm
+from .forms import (
+    AnswerForm,
+    CriterionAlignmentFormSet,
+    QuestionDraftForm,
+    QuestionTagForm,
+    RubricCriterionForm,
+    TeacherGradeForm,
+)
 from .models import (
     Attempt,
     GradeRevision,
+    ItemKCAlignment,
     ItemRevision,
     LearnerEvidenceSnapshot,
     ProblemSet,
     ProblemSetItem,
+    RubricCriterion,
     UserProfile,
 )
 from .services import (
@@ -69,6 +92,21 @@ def _response_summary(attempt: Attempt | None) -> dict | None:
             "criteria": criterion_grades,
         }
     return {"state": "pending"}
+
+
+def _validation_message(exc: ValidationError) -> str:
+    return " ".join(exc.messages)
+
+
+def _authoring_revision(item_id, revision_id: int) -> ItemRevision:
+    return get_object_or_404(
+        ItemRevision.objects.select_related("item", "stimulus").prefetch_related(
+            "kc_alignments__fine_kc",
+            "rubrics__criteria__kc_alignments__fine_kc",
+        ),
+        pk=revision_id,
+        item_id=item_id,
+    )
 
 
 @login_required
@@ -284,15 +322,375 @@ def teacher_grade(request, attempt_id: int):
 
 @role_required(UserProfile.Role.TEACHER)
 def question_bank(request):
-    revisions = (
-        ItemRevision.objects.filter(status=ItemRevision.Status.PUBLISHED)
-        .select_related("item")
-        .prefetch_related("kc_alignments__fine_kc")
+    query = request.GET.get("q", "").strip()
+    status_filter = request.GET.get("status", "").upper()
+    type_filter = request.GET.get("type", "").upper()
+    revisions = ItemRevision.objects.select_related("item").prefetch_related(
+        "kc_alignments__fine_kc", "rubrics__criteria"
     )
+    if status_filter in ItemRevision.Status.values:
+        revisions = revisions.filter(status=status_filter)
+    if type_filter in ItemRevision.ItemType.values:
+        revisions = revisions.filter(item_type=type_filter)
+    if query:
+        revisions = revisions.filter(
+            Q(item__bank_code__icontains=query)
+            | Q(item__title__icontains=query)
+            | Q(stem__icontains=query)
+            | Q(kc_alignments__fine_kc__code__icontains=query)
+            | Q(kc_alignments__fine_kc__title__icontains=query)
+        ).distinct()
+    revisions = revisions.order_by("item__bank_code", "-version")
+    status_counts = {
+        value: ItemRevision.objects.filter(status=value).count()
+        for value in ItemRevision.Status.values
+    }
     return render(
         request,
         "bank/question_bank.html",
-        {"revisions": revisions, "active_nav": "bank"},
+        {
+            "revisions": revisions,
+            "query": query,
+            "status_filter": status_filter,
+            "type_filter": type_filter,
+            "status_counts": status_counts,
+            "types": ItemRevision.ItemType.choices,
+            "active_nav": "bank",
+        },
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_create(request):
+    if request.method == "POST":
+        form = QuestionDraftForm(request.POST)
+        if form.is_valid():
+            try:
+                revision = create_question_draft(
+                    item_data=form.item_data(),
+                    revision_data=form.revision_data(),
+                    stimulus_data=form.stimulus_data(),
+                )
+            except ValidationError as exc:
+                form.add_error(None, _validation_message(exc))
+            else:
+                messages.success(
+                    request,
+                    "Draft created. Add KC tags and rubric criteria before publishing.",
+                )
+                return redirect(
+                    "bank:question_detail",
+                    item_id=revision.item_id,
+                    revision_id=revision.id,
+                )
+    else:
+        form = QuestionDraftForm()
+    return render(
+        request,
+        "bank/question_form.html",
+        {
+            "form": form,
+            "revision": None,
+            "page_title": "Add a question",
+            "submit_label": "Create draft",
+            "active_nav": "bank",
+        },
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_detail(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    alignments = list(revision.kc_alignments.all())
+    rubric = revision.rubrics.filter(version=1).first()
+    is_draft = revision.status == ItemRevision.Status.DRAFT
+    context = {
+        "item": revision.item,
+        "revision": revision,
+        "revision_history": revision.item.revisions.order_by("-version"),
+        "primary_alignment": next(
+            (row for row in alignments if row.role == ItemKCAlignment.Role.PRIMARY),
+            None,
+        ),
+        "secondary_alignments": [
+            row for row in alignments if row.role == ItemKCAlignment.Role.SECONDARY
+        ],
+        "context_alignments": [
+            row for row in alignments if row.role == ItemKCAlignment.Role.CONTEXT
+        ],
+        "rubric": rubric,
+        "publication_issues": publication_issues(revision) if is_draft else [],
+        "can_edit": is_draft,
+        "can_publish": is_draft,
+        "can_revise": revision.status
+        in {ItemRevision.Status.PUBLISHED, ItemRevision.Status.RETIRED},
+        "can_retire": revision.status == ItemRevision.Status.PUBLISHED,
+        "can_delete": is_draft,
+        "active_nav": "bank",
+    }
+    context.update(_stimulus_context(revision))
+    return render(request, "bank/question_detail.html", context)
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_edit(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    if revision.status != ItemRevision.Status.DRAFT:
+        raise Http404
+    if request.method == "POST":
+        form = QuestionDraftForm(request.POST, revision=revision)
+        if form.is_valid():
+            try:
+                revision = update_question_draft(
+                    revision,
+                    item_data=form.item_data(),
+                    revision_data=form.revision_data(),
+                    stimulus_data=form.stimulus_data(),
+                )
+            except ValidationError as exc:
+                form.add_error(None, _validation_message(exc))
+            else:
+                messages.success(request, "Draft content saved.")
+                return redirect(
+                    "bank:question_detail",
+                    item_id=revision.item_id,
+                    revision_id=revision.id,
+                )
+    else:
+        form = QuestionDraftForm(revision=revision)
+    return render(
+        request,
+        "bank/question_form.html",
+        {
+            "form": form,
+            "revision": revision,
+            "page_title": f"Edit {revision.item.bank_code} revision {revision.version}",
+            "submit_label": "Save draft",
+            "active_nav": "bank",
+        },
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_tags(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    if revision.status != ItemRevision.Status.DRAFT:
+        raise Http404
+    if request.method == "POST":
+        form = QuestionTagForm(request.POST, revision=revision)
+        if form.is_valid():
+            try:
+                replace_question_tags(
+                    revision,
+                    primary=form.cleaned_data["primary_kc"],
+                    secondary=form.cleaned_data["secondary_kcs"],
+                    context=form.cleaned_data["context_kcs"],
+                )
+            except ValidationError as exc:
+                form.add_error(None, _validation_message(exc))
+            else:
+                messages.success(request, "Knowledge-component tags updated.")
+                return redirect(
+                    "bank:question_detail", item_id=item_id, revision_id=revision_id
+                )
+    else:
+        form = QuestionTagForm(revision=revision)
+    return render(
+        request,
+        "bank/question_tags.html",
+        {
+            "form": form,
+            "item": revision.item,
+            "revision": revision,
+            "active_nav": "bank",
+        },
+    )
+
+
+def _criterion_editor(
+    request,
+    *,
+    revision: ItemRevision,
+    criterion: RubricCriterion | None = None,
+):
+    rubric = get_object_or_404(
+        revision.rubrics.all(), version=1
+    )
+    if request.method == "POST":
+        form = RubricCriterionForm(
+            request.POST, rubric=rubric, criterion=criterion
+        )
+        formset = CriterionAlignmentFormSet(request.POST, prefix="alignments")
+        if form.is_valid() and formset.is_valid():
+            try:
+                save_rubric_criterion(
+                    revision,
+                    criterion_data={
+                        key: form.cleaned_data[key]
+                        for key in ("key", "label", "description", "max_points", "order")
+                    },
+                    alignments=formset.alignment_values(),
+                    criterion=criterion,
+                )
+            except ValidationError as exc:
+                form.add_error(None, _validation_message(exc))
+            else:
+                messages.success(request, "Rubric criterion saved.")
+                return redirect(
+                    "bank:question_detail",
+                    item_id=revision.item_id,
+                    revision_id=revision.id,
+                )
+    else:
+        form = RubricCriterionForm(rubric=rubric, criterion=criterion)
+        initial = []
+        if criterion:
+            initial = [
+                {"fine_kc": row.fine_kc_id, "weight": row.weight}
+                for row in criterion.kc_alignments.all()
+            ]
+        formset = CriterionAlignmentFormSet(initial=initial, prefix="alignments")
+    return render(
+        request,
+        "bank/rubric_criterion_form.html",
+        {
+            "form": form,
+            "formset": formset,
+            "alignment_formset": formset,
+            "item": revision.item,
+            "revision": revision,
+            "criterion": criterion,
+            "page_title": (
+                f"Edit {criterion.label}" if criterion else "Add a rubric criterion"
+            ),
+            "submit_label": "Save criterion",
+            "active_nav": "bank",
+        },
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_criterion_create(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    if revision.status != ItemRevision.Status.DRAFT:
+        raise Http404
+    return _criterion_editor(request, revision=revision)
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_criterion_edit(request, item_id, revision_id: int, criterion_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    if revision.status != ItemRevision.Status.DRAFT:
+        raise Http404
+    criterion = get_object_or_404(
+        RubricCriterion.objects.prefetch_related("kc_alignments"),
+        pk=criterion_id,
+        rubric__item_revision=revision,
+        rubric__version=1,
+    )
+    return _criterion_editor(request, revision=revision, criterion=criterion)
+
+
+@role_required(UserProfile.Role.TEACHER)
+@require_POST
+def question_criterion_delete(request, item_id, revision_id: int, criterion_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    criterion = get_object_or_404(
+        RubricCriterion,
+        pk=criterion_id,
+        rubric__item_revision=revision,
+        rubric__version=1,
+    )
+    try:
+        delete_rubric_criterion(revision, criterion)
+    except ValidationError as exc:
+        messages.error(request, _validation_message(exc))
+    else:
+        messages.success(request, "Rubric criterion removed from the draft.")
+    return redirect(
+        "bank:question_detail", item_id=revision.item_id, revision_id=revision.id
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+@require_POST
+def question_publish(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    try:
+        publish_question_revision(revision)
+    except ValidationError as exc:
+        messages.error(request, f"Not published: {_validation_message(exc)}")
+    else:
+        messages.success(
+            request,
+            "Revision published. Any previous published revision was retired safely.",
+        )
+    return redirect(
+        "bank:question_detail", item_id=revision.item_id, revision_id=revision.id
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+@require_POST
+def question_new_revision(request, item_id, revision_id: int):
+    source = _authoring_revision(item_id, revision_id)
+    try:
+        draft, created = create_question_revision(source)
+    except ValidationError as exc:
+        messages.error(request, _validation_message(exc))
+        return redirect(
+            "bank:question_detail", item_id=source.item_id, revision_id=source.id
+        )
+    messages.success(
+        request,
+        "A complete editable copy was created."
+        if created
+        else "This question already has an open draft; it has been opened.",
+    )
+    return redirect(
+        "bank:question_detail", item_id=draft.item_id, revision_id=draft.id
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+@require_POST
+def question_retire(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    try:
+        retire_question_revision(revision)
+    except ValidationError as exc:
+        messages.error(request, _validation_message(exc))
+    else:
+        messages.success(
+            request,
+            "Revision retired from future sets. Existing assignments remain available.",
+        )
+    return redirect(
+        "bank:question_detail", item_id=revision.item_id, revision_id=revision.id
+    )
+
+
+@role_required(UserProfile.Role.TEACHER)
+def question_delete(request, item_id, revision_id: int):
+    revision = _authoring_revision(item_id, revision_id)
+    if revision.status != ItemRevision.Status.DRAFT:
+        raise Http404
+    if request.method == "POST":
+        bank_url = "bank:question_bank"
+        code = revision.item.bank_code
+        try:
+            delete_question_draft(revision)
+        except ValidationError as exc:
+            messages.error(request, _validation_message(exc))
+            return redirect(
+                "bank:question_detail", item_id=item_id, revision_id=revision_id
+            )
+        messages.success(request, f"Draft {code} was permanently deleted.")
+        return redirect(bank_url)
+    return render(
+        request,
+        "bank/question_confirm_delete.html",
+        {"item": revision.item, "revision": revision, "active_nav": "bank"},
     )
 
 
